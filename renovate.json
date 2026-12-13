@@ -1,0 +1,41 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": [
+    "config:recommended",
+    ":semanticCommits",
+    ":dependencyDashboard"
+  ],
+  "timezone": "Europe/Berlin",
+  "schedule": [
+    "before 6am on monday"
+  ],
+  "packageRules": [
+    {
+      "description": "One PR for all other non-major Rust crate updates",
+      "matchManagers": [
+        "cargo"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "patch"
+      ],
+      "groupName": "rust crates (non-major)"
+    },
+    {
+      "description": "esp-hal, esp-radio, esp-rtos & co. are released together and must move together",
+      "matchPackageNames": [
+        "esp-*"
+      ],
+      "groupName": "esp-rs crates"
+    },
+    {
+      "description": "embassy crates share types (Spawner, Stack) and must move together",
+      "matchPackageNames": [
+        "embassy-*",
+        "edge-*",
+        "picoserve"
+      ],
+      "groupName": "embassy and networking crates"
+    }
+  ]
+}
