@@ -22,7 +22,7 @@ use esp_radio::wifi::ap::AccessPointConfig;
 use esp_radio::wifi::{Config, Interface, WifiController};
 use picoserve::extract::Form;
 use picoserve::response::File;
-use picoserve::routing::{get_service, post};
+use picoserve::routing::get_service;
 
 use crate::config::{self, ReaderConfig};
 use crate::mk_static;
@@ -33,8 +33,9 @@ pub const AP_IP: Ipv4Addr = Ipv4Addr::new(192, 168, 4, 1);
 
 /// Parallel HTTP connections. Browsers open several at once.
 const WEB_TASKS: usize = 2;
-/// Sockets: DHCP server plus one per web task.
-const SOCKETS: usize = 1 + WEB_TASKS;
+/// Sockets: embassy-net's own DNS socket (the `dns` feature reserves one per
+/// stack), the DHCP server, and one per web task.
+const SOCKETS: usize = 2 + WEB_TASKS;
 
 const FORM_HTML: &str = include_str!("portal.html");
 
@@ -99,15 +100,16 @@ async fn dhcp_task(stack: Stack<'static>) {
 
 #[embassy_executor::task(pool_size = WEB_TASKS)]
 async fn web_task(id: usize, stack: Stack<'static>) -> ! {
-    let app = picoserve::Router::new()
-        .route(
-            "/",
-            get_service(File::with_content_type(
-                File::MIME_HTML,
-                FORM_HTML.as_bytes(),
-            )),
-        )
-        .route("/", post(save));
+    // GET and POST must share one route: picoserve answers 405 as soon as the
+    // path matches, without trying other routes for the same path.
+    let app = picoserve::Router::new().route(
+        "/",
+        get_service(File::with_content_type(
+            File::MIME_HTML,
+            FORM_HTML.as_bytes(),
+        ))
+        .post(save),
+    );
 
     let config = picoserve::Config::const_default();
     let mut rx = [0u8; 1024];
