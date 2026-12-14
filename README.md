@@ -71,6 +71,21 @@ Without these variables, the reader starts the **setup portal**: join the open W
 `ferrisound-reader` and open <http://192.168.4.1/>. The form works, but the settings
 are only logged for now and not saved.
 
+## Flash from the browser
+
+The latest release can be flashed without any tools at
+<https://mikedevnull.github.io/ferrisound-esp32-reader/> (Chrome, Edge or Opera on desktop).
+Release binaries contain no settings, so the reader starts the setup portal.
+
+## Releases
+
+Releases are made with [release-please](https://github.com/googleapis/release-please). It
+reads the [conventional commit](https://www.conventionalcommits.org/) messages on `main` and
+keeps a release PR open that bumps the version in `Cargo.toml` and updates `CHANGELOG.md`.
+Merging that PR tags the release. `.github/workflows/release.yml` then builds the firmware,
+attaches the merged flash image (`.bin`, flash at offset 0) and the ELF to the GitHub
+Release, and deploys the web flasher in `web/` to GitHub Pages.
+
 ## How it works
 
 | Module | Task |
