@@ -1,0 +1,119 @@
+name: Release
+
+# release-please keeps a release PR up to date on every push to main. Merging that PR
+# creates the tag and the GitHub Release; the jobs below then build the firmware, attach
+# it to the Release and deploy the web flasher to GitHub Pages.
+#
+# Everything runs in this one workflow on purpose: tags created with GITHUB_TOKEN do not
+# trigger other workflows.
+#
+# Run it manually (workflow_dispatch) to rebuild and redeploy the latest release.
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  release-please:
+    name: Release PR / tag
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+    steps:
+      - name: Run release-please
+        id: rp
+        uses: googleapis/release-please-action@v4
+      - name: Pick the tag to build
+        id: tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_CREATED: ${{ steps.rp.outputs.release_created }}
+          TAG_NAME: ${{ steps.rp.outputs.tag_name }}
+        run: |
+          if [ "$RELEASE_CREATED" = "true" ]; then
+            echo "tag=$TAG_NAME" >> "$GITHUB_OUTPUT"
+          elif [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
+            tag=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)
+            echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          fi
+
+  build:
+    name: Build firmware
+    needs: release-please
+    if: needs.release-please.outputs.tag != ''
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ needs.release-please.outputs.tag }}
+      ELF: target/xtensa-esp32-none-elf/release/ferrisound-esp32-reader
+    steps:
+      - name: Checkout release tag
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ needs.release-please.outputs.tag }}
+      - name: Setup Rust
+        uses: esp-rs/xtensa-toolchain@v1.5
+        with:
+          default: true
+          buildtargets: esp32
+          ldproxy: false
+      - name: Enable caching
+        uses: Swatinem/rust-cache@v2
+      - name: Install cargo-binstall
+        uses: cargo-bins/cargo-binstall@main
+      - name: Install espflash
+        run: cargo binstall --no-confirm espflash@4
+      - name: Build
+        run: cargo build --release
+      - name: Create merged flash image
+        run: |
+          espflash save-image --chip esp32 --merge --skip-padding "$ELF" "ferrisound-esp32-reader-$TAG.bin"
+          cp "$ELF" "ferrisound-esp32-reader-$TAG.elf"
+      - name: Attach to GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release upload "$TAG" --clobber \
+            "ferrisound-esp32-reader-$TAG.bin" \
+            "ferrisound-esp32-reader-$TAG.elf"
+      - name: Assemble web flasher
+        run: |
+          mkdir -p site
+          cp web/index.html site/
+          cp "ferrisound-esp32-reader-$TAG.bin" site/firmware.bin
+          jq -n --arg version "$TAG" '{
+            name: "ferrisound reader",
+            version: $version,
+            new_install_prompt_erase: true,
+            builds: [{ chipFamily: "ESP32", parts: [{ path: "firmware.bin", offset: 0 }] }]
+          }' > site/manifest.json
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v4
+        with:
+          path: site
+
+  deploy-pages:
+    name: Deploy web flasher
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deploy
+        uses: actions/deploy-pages@v4

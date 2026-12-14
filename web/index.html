@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>ferrisound reader – flash firmware</title>
+    <link href="https://cdn.jsdelivr.net/npm/daisyui@5" rel="stylesheet" type="text/css" />
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+    <script type="module" src="https://unpkg.com/esp-web-tools@10/dist/web/install-button.js?module"></script>
+  </head>
+  <body class="min-h-screen bg-base-200">
+    <main class="mx-auto max-w-2xl p-6 space-y-6">
+      <header class="space-y-2">
+        <h1 class="text-3xl font-bold">ferrisound reader</h1>
+        <p class="text-base-content/70">
+          Flash the firmware for a ferrisound tag reader (ESP32 + MFRC522) straight from your browser.
+        </p>
+      </header>
+
+      <div class="card bg-base-100 card-border">
+        <div class="card-body">
+          <h2 class="card-title">
+            Install firmware
+            <span id="version" class="badge badge-ghost hidden"></span>
+          </h2>
+          <ol class="list-decimal list-inside space-y-1">
+            <li>Connect the ESP32 board with a USB data cable.</li>
+            <li>Click <em>Connect</em> and pick the board's serial port.</li>
+            <li>Follow the prompts. Erasing the device is recommended for a first install.</li>
+          </ol>
+          <div class="card-actions mt-4">
+            <esp-web-install-button manifest="manifest.json">
+              <button slot="activate" class="btn btn-primary">Connect</button>
+              <div slot="unsupported" role="alert" class="alert alert-warning">
+                Your browser doesn't support Web Serial. Use Chrome, Edge or Opera on a desktop computer.
+              </div>
+              <div slot="not-allowed" role="alert" class="alert alert-warning">
+                Flashing needs a secure context: open this page over HTTPS or from localhost.
+              </div>
+            </esp-web-install-button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card bg-base-100 card-border">
+        <div class="card-body">
+          <h2 class="card-title">After flashing</h2>
+          <p>
+            Without settings, the reader starts its setup portal: join the open WiFi
+            <code>ferrisound-reader</code> and open <a class="link" href="http://192.168.4.1/">http://192.168.4.1/</a>.
+          </p>
+          <p class="text-base-content/70 text-sm">
+            The firmware logs with defmt, so the log view in the installer shows unreadable output. To read logs, use
+            <code>espflash monitor --log-format defmt --elf &lt;firmware.elf&gt;</code> with the ELF file from the release.
+          </p>
+        </div>
+      </div>
+
+      <footer class="text-sm text-base-content/60">
+        <a class="link" href="https://github.com/mikedevnull/ferrisound-esp32-reader">Source</a> ·
+        <a class="link" href="https://github.com/mikedevnull/ferrisound-esp32-reader/releases">Releases</a>
+      </footer>
+    </main>
+
+    <script>
+      fetch("manifest.json")
+        .then((r) => (r.ok ? r.json() : null))
+        .then((m) => {
+          if (!m?.version) return;
+          const el = document.getElementById("version");
+          el.textContent = m.version;
+          el.classList.remove("hidden");
+        })
+        .catch(() => {});
+    </script>
+  </body>
+</html>
