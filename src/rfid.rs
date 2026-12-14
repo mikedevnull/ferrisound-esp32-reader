@@ -34,9 +34,25 @@ pub async fn task(spi: Spi<'static, Blocking>, cs: Output<'static>, mut rst: Out
             return;
         }
     };
+
+    // The scan below busy-waits on the chip's interrupt flags without a
+    // timeout of its own, so with no chip answering it would spin forever and
+    // starve every other task (WiFi, DHCP, HTTP). Only scan once the chip
+    // identifies itself; a dead SPI bus reads as 0x00 or 0xFF.
+    // TODO: signal the error (LED) and retry instead of giving up.
     match mfrc522.version() {
-        Ok(v) => info!("MFRC522 version 0x{=u8:02X}", v),
-        Err(_) => warn!("MFRC522 version read failed"),
+        Ok(v) if v != 0x00 && v != 0xFF => info!("MFRC522 version 0x{=u8:02X}", v),
+        Ok(v) => {
+            warn!(
+                "MFRC522 not answering (version 0x{=u8:02X}), check the wiring; RFID disabled",
+                v
+            );
+            return;
+        }
+        Err(_) => {
+            warn!("MFRC522 version read failed, check the wiring; RFID disabled");
+            return;
+        }
     }
 
     let sender = TAG.sender();
