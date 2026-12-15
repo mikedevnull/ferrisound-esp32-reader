@@ -6,7 +6,7 @@
 //! Tasks and how they talk to each other:
 //!
 //! ```text
-//! rfid::task ──TAG──▶ reporter::task ──HTTP PUT──▶ ferrisound server
+//! rfid::task ──TAG──▶ reporter::task ──HTTP(S) PUT──▶ ferrisound server
 //!                         ▲
 //! wifi::station_task ─────┘ network stack
 //!

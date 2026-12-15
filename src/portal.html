@@ -10,6 +10,7 @@
   input { width: 100%; padding: .5rem; box-sizing: border-box; font-size: 1rem; }
   button { margin-top: 1.5rem; padding: .6rem 1.2rem; font-size: 1rem; }
   small { color: #666; }
+  .warning { color: #8a5a00; }
 </style>
 </head>
 <body>
@@ -23,6 +24,9 @@
 
   <label for="server_url">Server URL</label>
   <input id="server_url" name="server_url" maxlength="128" placeholder="http://192.168.1.10:8080" required>
+  <small id="tls_warning" class="warning" hidden>The connection is encrypted, but the reader
+    doesn't check the server's certificate yet. Someone in your network could pretend to be
+    the server and read the reader token.</small>
 
   <label for="token">Reader token</label>
   <input id="token" name="token" maxlength="64" placeholder="fs_..." required>
@@ -30,5 +34,12 @@
 
   <button type="submit">Save</button>
 </form>
+<script>
+  const url = document.getElementById("server_url");
+  const warning = document.getElementById("tls_warning");
+  const update = () => { warning.hidden = !url.value.trim().startsWith("https://"); };
+  url.addEventListener("input", update);
+  update();
+</script>
 </body>
 </html>

@@ -25,7 +25,7 @@ If the second one isn't done yet, do it first, as its own commit.
 
 | Result | Kind | What the reader does |
 |---|---|---|
-| URL can't be parsed (not `http://host[:port]`) | setup error | Portal with error |
+| URL can't be parsed (not `http[s]://host[:port]`) | setup error | Portal with error |
 | DNS failure, connection refused, timeout, `5xx` | temporary | Retry with `Backoff`, stay in station mode, LED "no server" |
 | `/api/info` → `404`, not JSON, `service != "ferrisound"` | setup error | Portal: "Not a ferrisound server (or older than 0.2). Check the URL." |
 | `/api/info` → `api` doesn't contain `1` | setup error | Portal: "Server version not supported by this firmware." |
@@ -62,8 +62,8 @@ change it.
     proxy uses chunking anyway, treat the body as malformed, and the check
     reports it as "not a ferrisound server".
 - `reporter::report` uses `http::request`. Its behaviour doesn't change.
-- Alternative: `reqwless` (no_std, works with embassy-net, has TLS later).
-  Check its code size before choosing it. The hand-written version is
+- Alternative: `reqwless`. Ruled out for now: it depends on `embedded-tls`
+  0.18 and `defmt` 0.3, while the firmware uses 0.19 and 1.0. The hand-written version is
   ~100 lines and enough for two endpoints.
 - Sockets: the check runs before the reporter starts, so `wifi::SOCKETS` (4)
   is still enough.
@@ -162,8 +162,9 @@ Against `just dev` on the server, with the firmware flashed:
 
 ## Out of scope / later
 
-- HTTPS (the URL parser rejects `https://`; `reqwless` + `embedded-tls` would
-  make it possible).
+- Checking the HTTPS server certificate. `https://` works since the reporter
+  uses `embedded-tls`, but without verification (`config::TlsTrust::Insecure`).
+  The HTTP module from step 1 must keep the TLS path.
 - mDNS for `.local` server names.
 - Checking the server from within the portal (AP+STA mode).
 - LED patterns for each state.

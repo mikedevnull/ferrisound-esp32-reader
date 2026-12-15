@@ -22,7 +22,8 @@ const PARTITION_LABEL: &str = "settings";
 /// itself: use a new key whenever the fields of [`ReaderConfig`] change.
 const CONFIG_KEY: u8 = 1;
 
-/// Holds the largest possible item: key, four strings and their lengths.
+/// Holds the largest possible item: key, four strings with their lengths and
+/// the TLS setting.
 /// Word-aligned, or `esp-storage` copies through a 4 KB buffer on the stack.
 #[repr(align(4))]
 struct ItemBuffer([u8; 320]);
