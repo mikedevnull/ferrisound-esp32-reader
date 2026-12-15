@@ -170,10 +170,11 @@ fn parse_status(response: &[u8]) -> Option<u16> {
 }
 
 /// Splits `http://host[:port][/]` into host and port. HTTPS isn't supported.
-fn parse_http_url(url: &str) -> Option<(&str, u16)> {
+pub fn parse_http_url(url: &str) -> Option<(&str, u16)> {
     let rest = url.strip_prefix("http://")?.trim_end_matches('/');
-    match rest.rsplit_once(':') {
-        Some((host, port)) => Some((host, port.parse().ok()?)),
-        None => Some((rest, 80)),
-    }
+    let (host, port) = match rest.rsplit_once(':') {
+        Some((host, port)) => (host, port.parse().ok()?),
+        None => (rest, 80),
+    };
+    (!host.is_empty()).then_some((host, port))
 }

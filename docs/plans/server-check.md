@@ -12,14 +12,14 @@ The server side (`GET /api/info`, `GET /api/v1/reader/me`) is planned in
 
 ## Prerequisites
 
-These are existing TODOs. The check makes little sense without them:
+The check makes little sense without these:
 
-- `config::store`/`config::load` backed by flash (see the TODO in
-  `src/config.rs`), with a reboot into station mode after saving.
+- Done: settings in flash (`src/storage.rs`), with a reboot into station mode
+  after saving.
 - A way back into the portal, both forced (button held during boot) and
   programmatic (this plan).
 
-If these aren't done yet, do them first, as their own commits.
+If the second one isn't done yet, do it first, as its own commit.
 
 ## Behaviour
 
@@ -115,7 +115,7 @@ change it.
   the `CheckError` code. It survives a software reset but not a power cycle.
   That is fine, because the next boot just checks again. Then
   `esp_hal::system::software_reset()`.
-  - `config::load` must then return the stored config *and* say "start the
+  - `SettingsStorage::load` must then return the stored config *and* say "start the
     portal". Add something like `BootMode { Station(cfg), Portal { previous:
     Option<cfg>, error: Option<CheckError> } }`.
   - Alternative without a reboot: stop the station and reconfigure the
