@@ -59,8 +59,12 @@ Without settings, the reader starts the **setup portal**: join the open WiFi
 settings in flash, restarts and joins your WiFi. They survive restarts and firmware
 updates, as long as the flash isn't erased. They are stored unencrypted.
 
-Use an IP address in the server URL for now: `.local` names need mDNS, which isn't
-implemented yet.
+Use an IP address or a DNS name in the server URL for now: `.local` names need mDNS, which
+isn't implemented yet.
+
+`https://` URLs work (TLS 1.3 only), but the reader **doesn't check the server's
+certificate yet**: the connection is encrypted, but someone in your network could pretend to
+be the server and read the reader token. The setup page shows a warning.
 
 There is no way back into the portal on the device yet. To change the settings, for example
 after a typo in the WiFi password, erase them over USB:
@@ -105,7 +109,7 @@ Release, and deploys the web flasher in `web/` to GitHub Pages.
 | Module | Task |
 |---|---|
 | `rfid` | Polls the MFRC522 every 100 ms, debounces removals (`tag::Debouncer`) and publishes the current tag |
-| `reporter` | `PUT /api/v1/reader/state` on every change and every 30 s, with retries and backoff (`backoff`) |
+| `reporter` | `PUT /api/v1/reader/state` on every change and every 30 s, with retries and backoff (`backoff`). HTTP or HTTPS (`embedded-tls`) |
 | `wifi` | Station mode: joins the configured WiFi and reconnects |
 | `portal` | Access point, DHCP server and setup page, used while there are no settings. Stores them and restarts |
 | `config` | Reader settings and their checks, build-time settings |
@@ -127,6 +131,7 @@ Still to do:
 - [ ] Captive portal DNS (`edge-captive`), so phones open the setup page by themselves
 - [ ] A way back into the portal (button at boot, or after repeated WiFi failures)
 - [ ] mDNS for `ferrisound.local` server URLs
+- [ ] Check the server certificate for `https://` (built-in public CA roots, later an own CA)
 - [ ] Status LED (connected, tag read, errors)
 - [ ] Host-side unit tests for `tag`, `backoff` and the URL/HTTP parsing (move them into a separate crate)
 - [ ] OTA updates
