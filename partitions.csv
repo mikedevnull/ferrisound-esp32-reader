@@ -1,0 +1,8 @@
+# espflash's default table for 4 MB of flash, with the last 64 KB of the app
+# partition split off for the reader settings (see src/storage.rs). They sit
+# behind the app, so flashing the merged release image doesn't overwrite them.
+# Name,     Type, SubType,   Offset,   Size
+nvs,        data, nvs,       0x9000,   0x6000
+phy_init,   data, phy,       0xf000,   0x1000
+factory,    app,  factory,   0x10000,  0x3e0000
+settings,   data, undefined, 0x3f0000, 0x10000

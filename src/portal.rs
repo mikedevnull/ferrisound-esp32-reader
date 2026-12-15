@@ -1,11 +1,11 @@
 //! Setup portal, used while the reader has no settings.
 //!
 //! Opens the open access point [`AP_SSID`] at [`AP_IP`], hands out addresses
-//! with DHCP and serves a form for WiFi, server URL and token on port 80.
+//! with DHCP and serves a form for WiFi, server URL and token on port 80. Once
+//! the settings are stored, the reader restarts and uses them.
 //!
 //! TODO:
 //! - captive portal DNS (`edge-captive`), so phones open the page by themselves
-//! - store the settings ([`config::store`]) and reboot into station mode
 //! - a way back into the portal, e.g. holding a button during boot
 
 use core::net::{Ipv4Addr, SocketAddr};
@@ -17,15 +17,20 @@ use edge_nal::UdpBind;
 use edge_nal_embassy::{Udp, UdpBuffers};
 use embassy_executor::Spawner;
 use embassy_net::{Ipv4Cidr, Stack, StackResources, StaticConfigV4};
+use embassy_sync::blocking_mutex::raw::CriticalSectionRawMutex;
+use embassy_sync::mutex::Mutex;
+use embassy_sync::signal::Signal;
 use embassy_time::{Duration, Instant, Timer};
+use esp_hal::system::software_reset;
 use esp_radio::wifi::ap::AccessPointConfig;
 use esp_radio::wifi::{Config, Interface, WifiController};
 use picoserve::extract::Form;
-use picoserve::response::File;
+use picoserve::response::{File, StatusCode};
 use picoserve::routing::get_service;
 
-use crate::config::{self, ReaderConfig};
+use crate::config::ReaderConfig;
 use crate::mk_static;
+use crate::storage::SettingsStorage;
 use crate::wifi::net_task;
 
 pub const AP_SSID: &str = "ferrisound-reader";
@@ -39,7 +44,20 @@ const SOCKETS: usize = 2 + WEB_TASKS;
 
 const FORM_HTML: &str = include_str!("portal.html");
 
-pub fn start(spawner: Spawner, mut controller: WifiController<'static>, seed: u64) {
+/// Time for the browser to receive the response before the reader restarts.
+const RESTART_DELAY: Duration = Duration::from_secs(2);
+
+/// Set once new settings are stored.
+static RESTART: Signal<CriticalSectionRawMutex, ()> = Signal::new();
+
+type SharedStorage = Mutex<CriticalSectionRawMutex, SettingsStorage>;
+
+pub fn start(
+    spawner: Spawner,
+    mut controller: WifiController<'static>,
+    storage: SettingsStorage,
+    seed: u64,
+) {
     let (stack, runner) = embassy_net::new(
         Interface::access_point(),
         embassy_net::Config::ipv4_static(StaticConfigV4 {
@@ -65,8 +83,10 @@ pub fn start(spawner: Spawner, mut controller: WifiController<'static>, seed: u6
 
     spawner.spawn(net_task(runner).expect("net task free"));
     spawner.spawn(dhcp_task(stack).expect("dhcp task free"));
+    spawner.spawn(restart_task().expect("restart task free"));
+    let storage: &'static SharedStorage = mk_static!(SharedStorage, Mutex::new(storage));
     for id in 0..WEB_TASKS {
-        spawner.spawn(web_task(id, stack).expect("web task free"));
+        spawner.spawn(web_task(id, stack, storage).expect("web task free"));
     }
 }
 
@@ -99,7 +119,7 @@ async fn dhcp_task(stack: Stack<'static>) {
 }
 
 #[embassy_executor::task(pool_size = WEB_TASKS)]
-async fn web_task(id: usize, stack: Stack<'static>) -> ! {
+async fn web_task(id: usize, stack: Stack<'static>, storage: &'static SharedStorage) -> ! {
     // GET and POST must share one route: picoserve answers 405 as soon as the
     // path matches, without trying other routes for the same path.
     let app = picoserve::Router::new().route(
@@ -108,7 +128,7 @@ async fn web_task(id: usize, stack: Stack<'static>) -> ! {
             File::MIME_HTML,
             FORM_HTML.as_bytes(),
         ))
-        .post(save),
+        .post(move |Form(settings): Form<ReaderConfig>| save(storage, settings)),
     );
 
     let config = picoserve::Config::const_default();
@@ -122,8 +142,30 @@ async fn web_task(id: usize, stack: Stack<'static>) -> ! {
         .into_never()
 }
 
-async fn save(Form(settings): Form<ReaderConfig>) -> &'static str {
+async fn save(storage: &SharedStorage, settings: ReaderConfig) -> (StatusCode, &'static str) {
     info!("setup portal received {}", settings);
-    config::store(&settings);
-    "Saved. (Not yet: storing the settings and restarting the reader.)"
+    if let Err(message) = settings.check() {
+        return (StatusCode::BAD_REQUEST, message);
+    }
+    if let Err(e) = storage.lock().await.store(&settings).await {
+        warn!("settings not stored: {}", e);
+        return (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "The settings could not be saved. Try again, or flash the reader again.",
+        );
+    }
+    RESTART.signal(());
+    (
+        StatusCode::OK,
+        "Saved. The reader restarts now and joins your WiFi; this setup WiFi goes away.",
+    )
+}
+
+/// Restarts the reader into station mode once settings are stored.
+#[embassy_executor::task]
+async fn restart_task() {
+    RESTART.wait().await;
+    info!("restarting with the new settings");
+    Timer::after(RESTART_DELAY).await;
+    software_reset();
 }

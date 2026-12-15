@@ -7,7 +7,7 @@
 )]
 #![deny(clippy::large_stack_frames)]
 
-use defmt::info;
+use defmt::{info, warn};
 use embassy_executor::Spawner;
 use embassy_time::{Duration, Timer};
 use esp_backtrace as _;
@@ -19,6 +19,7 @@ use esp_hal::spi::master::{Config as SpiConfig, Spi};
 use esp_hal::time::Rate;
 use esp_hal::timer::timg::TimerGroup;
 use esp_println as _;
+use ferrisound_esp32_reader::storage::SettingsStorage;
 use ferrisound_esp32_reader::{config, mk_static, portal, reporter, rfid, wifi};
 
 extern crate alloc;
@@ -73,7 +74,16 @@ async fn main(spawner: Spawner) -> ! {
     let rng = Rng::new();
     let seed = (u64::from(rng.random()) << 32) | u64::from(rng.random());
 
-    match config::load() {
+    let mut storage = SettingsStorage::new(peripherals.FLASH);
+    let reader_config = match config::from_build_env() {
+        Some(reader_config) => Some(reader_config),
+        None => storage.load().await.unwrap_or_else(|e| {
+            warn!("can't load the settings: {}", e);
+            None
+        }),
+    };
+
+    match reader_config {
         Some(reader_config) => {
             info!("using {}", reader_config);
             let reader_config = mk_static!(config::ReaderConfig, reader_config);
@@ -82,7 +92,7 @@ async fn main(spawner: Spawner) -> ! {
         }
         None => {
             info!("no settings, starting the setup portal");
-            portal::start(spawner, controller, seed);
+            portal::start(spawner, controller, storage, seed);
         }
     }
 

@@ -75,7 +75,7 @@ jobs:
         run: cargo build --release
       - name: Create merged flash image
         run: |
-          espflash save-image --chip esp32 --merge --skip-padding "$ELF" "ferrisound-esp32-reader-$TAG.bin"
+          espflash save-image --chip esp32 --partition-table partitions.csv --merge --skip-padding "$ELF" "ferrisound-esp32-reader-$TAG.bin"
           cp "$ELF" "ferrisound-esp32-reader-$TAG.elf"
       - name: Attach to GitHub Release
         env:

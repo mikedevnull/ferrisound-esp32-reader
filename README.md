@@ -5,8 +5,7 @@ an ESP32 with an MFRC522 RFID module. Put a tag on the reader, and the reader te
 the ferrisound server, which then plays the tag's card.
 
 > [!WARNING]
-> First draft. It compiles, but hasn't run on hardware yet, and settings can't be saved
-> on the device yet. See [Status](#status).
+> First draft. It compiles, but hasn't run on hardware yet. See [Status](#status).
 
 Stack: Rust (`no_std`) · [esp-hal](https://github.com/esp-rs/esp-hal) · esp-rtos/embassy ·
 esp-radio · embassy-net · [picoserve](https://crates.io/crates/picoserve) ·
@@ -53,8 +52,25 @@ Log levels are set with `DEFMT_LOG` in `.cargo/esp-config.toml`.
 ### Settings
 
 A reader needs four settings: WiFi name and password, server URL and reader token (see
-the server's `docs/reader-protocol.md`). Until they can be stored on the device, give
-them at build time:
+the server's `docs/reader-protocol.md`).
+
+Without settings, the reader starts the **setup portal**: join the open WiFi
+`ferrisound-reader` and open <http://192.168.4.1/>. After saving, the reader keeps the
+settings in flash, restarts and joins your WiFi. They survive restarts and firmware
+updates, as long as the flash isn't erased. They are stored unencrypted.
+
+Use an IP address in the server URL for now: `.local` names need mDNS, which isn't
+implemented yet.
+
+There is no way back into the portal on the device yet. To change the settings, for example
+after a typo in the WiFi password, erase them over USB:
+
+```sh
+espflash erase-parts --partition-table partitions.csv settings
+```
+
+For development, the settings can also be given at build time. They then take precedence
+over the stored ones:
 
 ```sh
 export FERRISOUND_WIFI_SSID="MyWiFi"
@@ -64,18 +80,16 @@ export FERRISOUND_READER_TOKEN="fs_..."
 cargo run --release
 ```
 
-Use an IP address in the server URL for now: `.local` names need mDNS, which isn't
-implemented yet.
-
-Without these variables, the reader starts the **setup portal**: join the open WiFi
-`ferrisound-reader` and open <http://192.168.4.1/>. The form works, but the settings
-are only logged for now and not saved.
+The settings live in their own partition, see `partitions.csv`. `cargo run` flashes that
+table. When calling `espflash flash` directly, add `--partition-table partitions.csv`,
+otherwise settings can't be saved.
 
 ## Flash from the browser
 
 The latest release can be flashed without any tools at
 <https://mikedevnull.github.io/ferrisound-esp32-reader/> (Chrome, Edge or Opera on desktop).
-Release binaries contain no settings, so the reader starts the setup portal.
+Release binaries contain no settings, so a new reader starts the setup portal. To set up a
+reader again, flash it and choose to erase the device.
 
 ## Releases
 
@@ -93,8 +107,9 @@ Release, and deploys the web flasher in `web/` to GitHub Pages.
 | `rfid` | Polls the MFRC522 every 100 ms, debounces removals (`tag::Debouncer`) and publishes the current tag |
 | `reporter` | `PUT /api/v1/reader/state` on every change and every 30 s, with retries and backoff (`backoff`) |
 | `wifi` | Station mode: joins the configured WiFi and reconnects |
-| `portal` | Access point, DHCP server and setup page, used while there are no settings |
-| `config` | Reader settings: from build-time variables for now, flash later |
+| `portal` | Access point, DHCP server and setup page, used while there are no settings. Stores them and restarts |
+| `config` | Reader settings and their checks, build-time settings |
+| `storage` | Keeps the settings in the `settings` flash partition (`sequential-storage`) |
 
 ## Status
 
@@ -104,11 +119,11 @@ Works in the sketch:
 - [x] Reading tags, debouncing, reporting as the protocol describes
 - [x] WiFi station mode with reconnect
 - [x] Access point with DHCP and a setup form
+- [x] Settings stored in flash, restart after saving
 
 Still to do:
 
 - [ ] Run on real hardware
-- [ ] Store settings in flash (`sequential-storage` on a data partition), restart after saving
 - [ ] Captive portal DNS (`edge-captive`), so phones open the setup page by themselves
 - [ ] A way back into the portal (button at boot, or after repeated WiFi failures)
 - [ ] mDNS for `ferrisound.local` server URLs

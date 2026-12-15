@@ -23,7 +23,7 @@ esp-rtos = { version = "0.4.0", features = [
 ] }
 
 defmt                  = "1.0.1"
-esp-bootloader-esp-idf = { version = "0.6.0", features = ["defmt", "esp32"] }
+esp-bootloader-esp-idf = { version = "0.6.0", features = ["defmt", "embedded-storage", "esp32"] }
 
 embassy-net = { version = "0.9.1", features = ["defmt", "dhcpv4", "dns", "medium-ethernet", "tcp", "udp"] }
 embedded-io = { version = "0.7.1", features = ["defmt"] }
@@ -52,6 +52,11 @@ mfrc522 = "0.8"
 embedded-hal-bus = "0.3"
 heapless = { version = "0.9", features = ["serde", "defmt"] }
 embassy-sync = "0.8"
+embassy-embedded-hal = "0.6"
+# Same version as esp-bootloader-esp-idf uses. The default `critical-section`
+# feature keeps interrupts out while the flash is busy.
+esp-storage = { version = "0.10", features = ["defmt", "esp32"] }
+sequential-storage = { version = "8", features = ["defmt", "postcard"] }
 embassy-futures = "0.1"
 picoserve = { version = "0.21", default-features = false, features = ["embassy", "defmt"] }
 edge-dhcp = { version = "0.8", default-features = false, features = ["io", "defmt"] }

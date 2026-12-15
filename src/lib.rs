@@ -10,7 +10,8 @@
 //!                         ▲
 //! wifi::station_task ─────┘ network stack
 //!
-//! portal::*: only without settings, opens an access point with a setup page
+//! portal::*: only without settings, opens an access point with a setup page,
+//!            stores the settings in flash and restarts
 //! ```
 #![no_std]
 
@@ -21,6 +22,7 @@ pub mod config;
 pub mod portal;
 pub mod reporter;
 pub mod rfid;
+pub mod storage;
 pub mod tag;
 pub mod wifi;
 

@@ -1,18 +1,18 @@
 //! Reader settings: WiFi credentials, server URL and token.
 //!
-//! TODO: keep the settings in flash (e.g. `sequential-storage` on a data
-//! partition found with `esp-bootloader-esp-idf`'s partition API), written
-//! by the setup portal. Until then they come from environment variables at
-//! build time, see the README.
+//! The setup portal writes them to flash, see [`crate::storage`]. For
+//! development they can also be set at build time, see the README.
 
 use core::fmt;
 
 use heapless::String;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
+
+use crate::reporter::parse_http_url;
 
 /// Everything a reader needs to run. Field sizes follow the WiFi limits and
 /// the token format (`fs_...`, 46 characters).
-#[derive(Clone, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 pub struct ReaderConfig {
     pub wifi_ssid: String<32>,
     pub wifi_password: String<64>,
@@ -42,20 +42,30 @@ impl fmt::Debug for ReaderConfig {
     }
 }
 
-/// Loads the stored settings. `None` means the reader isn't set up yet and
-/// should start the setup portal.
-pub fn load() -> Option<ReaderConfig> {
-    from_build_env()
+impl ReaderConfig {
+    /// Finds settings that can never work, so they aren't stored. Returns a
+    /// message for the user.
+    pub fn check(&self) -> Result<(), &'static str> {
+        if self.wifi_ssid.is_empty() {
+            return Err("The WiFi name is missing.");
+        }
+        // WPA2 needs 8 characters, an empty password means an open network.
+        if !self.wifi_password.is_empty() && self.wifi_password.len() < 8 {
+            return Err("The WiFi password is too short, it needs at least 8 characters.");
+        }
+        if parse_http_url(&self.server_url).is_none() {
+            return Err("The server URL must look like http://192.168.1.10:8080");
+        }
+        if self.token.is_empty() {
+            return Err("The reader token is missing.");
+        }
+        Ok(())
+    }
 }
 
-/// Stores settings from the setup portal.
-pub fn store(config: &ReaderConfig) {
-    // TODO: write to flash, then reboot into station mode.
-    defmt::warn!("config::store is not implemented yet, dropping {}", config);
-}
-
-/// Settings baked in at build time, for development.
-fn from_build_env() -> Option<ReaderConfig> {
+/// Settings baked in at build time, for development. They take precedence
+/// over the stored ones.
+pub fn from_build_env() -> Option<ReaderConfig> {
     Some(ReaderConfig {
         wifi_ssid: String::try_from(option_env!("FERRISOUND_WIFI_SSID")?).ok()?,
         wifi_password: String::try_from(option_env!("FERRISOUND_WIFI_PASSWORD")?).ok()?,
