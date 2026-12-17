@@ -6,23 +6,33 @@
 //! Tasks and how they talk to each other:
 //!
 //! ```text
-//! rfid::task ──TAG──▶ reporter::task ──HTTP(S) PUT──▶ ferrisound server
-//!                         ▲
-//! wifi::station_task ─────┘ network stack
+//! boot::boot_mode: station mode with the settings, or the portal
 //!
-//! portal::*: only without settings, opens an access point with a setup page,
-//!            stores the settings in flash and restarts
+//! station mode:
+//!   wifi::station_task ── network stack ──▶ server_check::wait_for_server (in main)
+//!                                             │ ok: spawns
+//!                                             ▼
+//!   rfid::task ──────────TAG──────────▶ reporter::task ──HTTP(S) PUT──▶ ferrisound server
+//!   button::task: BOOT held 3 s ─┐
+//!   setup error from the check ──┴──▶ boot::restart_into_portal
+//!
+//! portal::*: without settings, after a setup error or the button. Opens an
+//!            access point with a setup page (showing the error), stores the
+//!            settings in flash and restarts
 //! ```
 #![no_std]
 
 extern crate alloc;
 
 pub mod backoff;
+pub mod boot;
+pub mod button;
 pub mod config;
 pub mod http;
 pub mod portal;
 pub mod reporter;
 pub mod rfid;
+pub mod server_check;
 pub mod storage;
 pub mod tag;
 pub mod wifi;
