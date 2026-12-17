@@ -66,15 +66,53 @@ isn't implemented yet.
 certificate yet**: the connection is encrypted, but someone in your network could pretend to
 be the server and read the reader token. The setup page shows a warning.
 
-There is no way back into the portal on the device yet. To change the settings, for example
-after a typo in the WiFi password, erase them over USB:
+#### Checking the server
+
+On every boot, once it is on the WiFi, the reader checks its settings before it reports
+anything: `GET /api/info` (is this a ferrisound server?) and `GET /api/v1/reader/me` with
+the token (is the token accepted?). On success it logs `connected as <label>`, the reader's
+name in ferrisound.
+
+If the settings are wrong, the reader opens the setup portal again and shows what is wrong:
+
+| Message | Meaning |
+|---|---|
+| Not a ferrisound server (or older than 0.2) | The URL points to something else, or the server is too old to answer `/api/info` |
+| Server version not supported by this firmware | The server doesn't speak reader API `1` |
+| Token rejected | The token was typed wrong, regenerated, or the reader was deleted in ferrisound |
+| This reader isn't allowed on the server | The server knows the token, but refuses the reader |
+| The secure connection failed | `https://` for a plain HTTP server, or a server without TLS 1.3 |
+| The server gave an unexpected answer (HTTP …) | For example a redirect: check the URL, maybe it needs `https://` |
+
+The portal fills in the WiFi name and server URL. It never shows the stored WiFi password
+and token: leave those fields empty to keep them. The password is only kept while the WiFi
+name stays the same, and the token only while the server URL stays the same, so nobody who
+joins the open setup WiFi can send the stored token to another server.
+
+Press **EN/RESET** to leave the portal and try the same settings again. With stored settings,
+the reader also does that by itself when nobody uses the setup page: after 10 minutes, then
+20, 40 and at most 60 minutes, until the check passes, new settings are saved or the reader
+is power cycled. An open setup page keeps it waiting.
+
+A server that can't be reached (no DNS answer, connection refused, timeout, `5xx`) is **not**
+a setup error: the reader keeps retrying with backoff and keeps its settings, so readers that
+start before the server, for example after a power cut, come up by themselves.
+
+#### Back into the portal
+
+Hold the **BOOT** button for 3 seconds while the reader runs to open the setup portal. Don't
+hold it while pressing EN/RESET or plugging in: that starts the ESP32's ROM bootloader
+instead of the firmware.
+
+The settings can also be erased over USB:
 
 ```sh
 espflash erase-parts --partition-table partitions.csv settings
 ```
 
 For development, the settings can also be given at build time. They then take precedence
-over the stored ones:
+over the stored ones, and the portal can't change them: if the server check fails, the reader
+only logs the error.
 
 ```sh
 export FERRISOUND_WIFI_SSID="MyWiFi"
@@ -109,9 +147,13 @@ Release, and deploys the web flasher in `web/` to GitHub Pages.
 | Module | Task |
 |---|---|
 | `rfid` | Polls the MFRC522 every 100 ms, debounces removals (`tag::Debouncer`) and publishes the current tag |
-| `reporter` | `PUT /api/v1/reader/state` on every change and every 30 s, with retries and backoff (`backoff`). HTTP or HTTPS (`embedded-tls`) |
+| `server_check` | On boot: `GET /api/info` and `GET /api/v1/reader/me`, retried while the server can't be reached |
+| `reporter` | `PUT /api/v1/reader/state` on every change and every 30 s, with retries and backoff (`backoff`) |
+| `http` | Minimal HTTP/1.1 client, HTTP or HTTPS (`embedded-tls`) |
 | `wifi` | Station mode: joins the configured WiFi and reconnects |
-| `portal` | Access point, DHCP server and setup page, used while there are no settings. Stores them and restarts |
+| `boot` | Decides between station mode and portal; restarts into the portal, keeping the reason in RTC memory |
+| `button` | BOOT button held for 3 s: back into the portal |
+| `portal` | Access point, DHCP server and setup page with the last error. Stores the settings and restarts |
 | `config` | Reader settings and their checks, build-time settings |
 | `storage` | Keeps the settings in the `settings` flash partition (`sequential-storage`) |
 
@@ -124,12 +166,14 @@ Works in the sketch:
 - [x] WiFi station mode with reconnect
 - [x] Access point with DHCP and a setup form
 - [x] Settings stored in flash, restart after saving
+- [x] Server URL and token checked on boot, setup errors shown in the portal
+- [x] Back into the portal with the BOOT button
 
 Still to do:
 
 - [ ] Run on real hardware
 - [ ] Captive portal DNS (`edge-captive`), so phones open the setup page by themselves
-- [ ] A way back into the portal (button at boot, or after repeated WiFi failures)
+- [ ] Back into the portal after repeated WiFi failures
 - [ ] mDNS for `ferrisound.local` server URLs
 - [ ] Check the server certificate for `https://` (built-in public CA roots, later an own CA)
 - [ ] Status LED (connected, tag read, errors)

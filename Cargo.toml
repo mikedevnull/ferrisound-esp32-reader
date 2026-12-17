@@ -63,6 +63,8 @@ edge-dhcp = { version = "0.8", default-features = false, features = ["io", "defm
 edge-nal = { version = "0.7", default-features = false }
 edge-nal-embassy = { version = "0.9", default-features = false, features = ["defmt", "proto-ipv4", "udp"] }
 serde = { version = "1", default-features = false, features = ["derive"] }
+# Reads the server's answers when checking the settings, writes the portal's status.
+serde-json-core = { version = "0.7", default-features = false }
 # TLS 1.3 for https:// server URLs. No certificate checks yet, see `config::TlsTrust`.
 embedded-tls = { version = "0.19", default-features = false, features = ["defmt"] }
 
