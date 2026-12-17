@@ -8,7 +8,7 @@ use core::fmt;
 use heapless::String;
 use serde::{Deserialize, Serialize};
 
-use crate::reporter::parse_server_url;
+use crate::http::parse_http_url;
 
 /// Which certificates the reader accepts from an `https://` server. Ignored
 /// for `http://`.
@@ -75,7 +75,7 @@ impl ReaderConfig {
         if !self.wifi_password.is_empty() && self.wifi_password.len() < 8 {
             return Err("The WiFi password is too short, it needs at least 8 characters.");
         }
-        if parse_server_url(&self.server_url).is_none() {
+        if parse_http_url(&self.server_url).is_none() {
             return Err(
                 "The server URL must look like http://192.168.1.10:8080 or https://ferrisound.example.org",
             );

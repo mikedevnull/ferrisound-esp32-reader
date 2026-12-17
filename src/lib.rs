@@ -19,6 +19,7 @@ extern crate alloc;
 
 pub mod backoff;
 pub mod config;
+pub mod http;
 pub mod portal;
 pub mod reporter;
 pub mod rfid;
