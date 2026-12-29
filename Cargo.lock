@@ -1528,6 +1528,7 @@ dependencies = [
  "picoserve",
  "sequential-storage",
  "serde",
+ "serde-json-core 0.7.0",
  "static_cell",
 ]
 
@@ -2049,7 +2050,7 @@ dependencies = [
  "picoserve_derive",
  "pin-project",
  "serde",
- "serde-json-core",
+ "serde-json-core 0.6.0",
  "thiserror",
 ]
 
@@ -2402,6 +2403,16 @@ checksum = "5b81787e655bd59cecadc91f7b6b8651330b2be6c33246039a65e5cd6f4e0828"
 dependencies = [
  "defmt 0.3.101",
  "heapless 0.8.0",
+ "ryu",
+ "serde",
+]
+
+[[package]]
+name = "serde-json-core"
+version = "0.7.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d51e6795fbc00a1b26d78c7a0dbda143215d9dd0ee27c8a63ae0e1ccd6b83706"
+dependencies = [
  "ryu",
  "serde",
 ]

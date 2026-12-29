@@ -11,16 +11,20 @@
   button { margin-top: 1.5rem; padding: .6rem 1.2rem; font-size: 1rem; }
   small { color: #666; }
   .warning { color: #8a5a00; }
+  .notice { padding: .75rem 1rem; border-radius: .4rem; background: #eef3fb; }
+  .notice.error { background: #fdecea; color: #8a1c13; }
 </style>
 </head>
 <body>
 <h1>ferrisound reader</h1>
+<p id="notice" class="notice" hidden></p>
 <form method="post" action="/">
   <label for="wifi_ssid">WiFi name</label>
   <input id="wifi_ssid" name="wifi_ssid" maxlength="32" required>
 
   <label for="wifi_password">WiFi password</label>
   <input id="wifi_password" name="wifi_password" type="password" maxlength="64">
+  <small id="wifi_password_hint" hidden>Leave empty to keep the stored password, as long as the WiFi name stays the same.</small>
 
   <label for="server_url">Server URL</label>
   <input id="server_url" name="server_url" maxlength="128" placeholder="http://192.168.1.10:8080" required>
@@ -31,6 +35,7 @@
   <label for="token">Reader token</label>
   <input id="token" name="token" maxlength="64" placeholder="fs_..." required>
   <small>Shown once when you add the reader in ferrisound.</small>
+  <small id="token_hint" hidden>Leave empty to keep the stored token, as long as the server URL stays the same.</small>
 
   <button type="submit">Save</button>
 </form>
@@ -40,6 +45,46 @@
   const update = () => { warning.hidden = !url.value.trim().startsWith("https://"); };
   url.addEventListener("input", update);
   update();
+
+  // Why the portal is open, and the previous settings without the secrets.
+  fetch("/status").then((r) => r.json()).then((s) => {
+    const notice = document.getElementById("notice");
+    if (s.reason === "check") {
+      notice.textContent = "The reader couldn't use its settings: " + s.error +
+        (s.http_status ? " (HTTP " + s.http_status + ")" : "") +
+        " To try the same settings again, press the reader's EN/RESET button.";
+      notice.classList.add("error");
+      notice.hidden = false;
+    } else if (s.reason === "button") {
+      notice.textContent = "Opened with the BOOT button. To leave without changes, " +
+        "press the reader's EN/RESET button.";
+      notice.hidden = false;
+    }
+    if (s.wifi_ssid) document.getElementById("wifi_ssid").value = s.wifi_ssid;
+    if (s.server_url) { url.value = s.server_url; update(); }
+    if (s.has_wifi_password) {
+      // Kept only while the WiFi name stays the same, see `keep_secrets`.
+      document.getElementById("wifi_password_hint").hidden = false;
+    }
+    if (s.has_token) {
+      // Kept only for the same server URL, see `keep_secrets`: the stored
+      // token never goes to a different server.
+      const token = document.getElementById("token");
+      const hint = document.getElementById("token_hint");
+      const stored = s.server_url.replace(/\/+$/, "");
+      const keepToken = () => {
+        const same = url.value.trim().replace(/\/+$/, "") === stored;
+        token.required = !same;
+        token.placeholder = same ? "unchanged" : "fs_...";
+        hint.hidden = !same;
+      };
+      url.addEventListener("input", keepToken);
+      keepToken();
+    }
+  }).catch(() => {});
+
+  // While the page is open, the reader doesn't restart by itself.
+  setInterval(() => fetch("/status").catch(() => {}), 60 * 1000);
 </script>
 </body>
 </html>

@@ -7,20 +7,23 @@
 )]
 #![deny(clippy::large_stack_frames)]
 
-use defmt::{info, warn};
+use defmt::{error, info, warn};
 use embassy_executor::Spawner;
 use embassy_time::{Duration, Timer};
 use esp_backtrace as _;
 use esp_hal::clock::CpuClock;
-use esp_hal::gpio::{Level, Output, OutputConfig};
+use esp_hal::gpio::{Input, InputConfig, Level, Output, OutputConfig, Pull};
 use esp_hal::rng::Rng;
 use esp_hal::spi::Mode;
 use esp_hal::spi::master::{Config as SpiConfig, Spi};
 use esp_hal::time::Rate;
 use esp_hal::timer::timg::TimerGroup;
 use esp_println as _;
+use ferrisound_esp32_reader::boot::{self, BootMode, PortalReason};
 use ferrisound_esp32_reader::storage::SettingsStorage;
-use ferrisound_esp32_reader::{config, mk_static, portal, reporter, rfid, wifi};
+use ferrisound_esp32_reader::{
+    button, config, mk_static, portal, reporter, rfid, server_check, wifi,
+};
 
 extern crate alloc;
 
@@ -75,24 +78,41 @@ async fn main(spawner: Spawner) -> ! {
     let seed = (u64::from(rng.random()) << 32) | u64::from(rng.random());
 
     let mut storage = SettingsStorage::new(peripherals.FLASH);
-    let reader_config = match config::from_build_env() {
-        Some(reader_config) => Some(reader_config),
-        None => storage.load().await.unwrap_or_else(|e| {
-            warn!("can't load the settings: {}", e);
-            None
-        }),
-    };
+    match boot::boot_mode(&mut storage).await {
+        BootMode::Station { config, built_in } => {
+            info!("using {}", config);
+            let config = mk_static!(config::ReaderConfig, config);
+            let stack = wifi::start_station(spawner, controller, config, seed);
 
-    match reader_config {
-        Some(reader_config) => {
-            info!("using {}", reader_config);
-            let reader_config = mk_static!(config::ReaderConfig, reader_config);
-            let stack = wifi::start_station(spawner, controller, reader_config, seed);
-            spawner.spawn(reporter::task(stack, reader_config).expect("reporter task free"));
+            // BOOT button on the DevKitC, with an external pull-up as well.
+            let button = Input::new(
+                peripherals.GPIO0,
+                InputConfig::default().with_pull(Pull::Up),
+            );
+            spawner.spawn(button::task(button).expect("button task free"));
+
+            match server_check::wait_for_server(stack, config).await {
+                Ok(label) => {
+                    info!("connected as {=str}", label.as_str());
+                    boot::clear_idle_restarts();
+                    spawner.spawn(reporter::task(stack, config).expect("reporter task free"));
+                }
+                Err(e) if built_in => {
+                    error!(
+                        "server check failed: {} ({=str}). The settings are built in: fix them and flash again.",
+                        e,
+                        e.message()
+                    );
+                }
+                Err(e) => {
+                    warn!("server check failed: {}", e);
+                    boot::restart_into_portal(PortalReason::CheckFailed(e));
+                }
+            }
         }
-        None => {
-            info!("no settings, starting the setup portal");
-            portal::start(spawner, controller, storage, seed);
+        BootMode::Portal { previous, reason } => {
+            info!("starting the setup portal");
+            portal::start(spawner, controller, storage, seed, previous, reason);
         }
     }
 
